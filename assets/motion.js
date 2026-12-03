@@ -16,7 +16,8 @@
   function rnd(a, b) { return a + Math.random() * (b - a); }
   function easeInOut(x) { return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; }
   function easeIn(x) { return x * x; }
-  function easeOutBack(x) { var c1 = 1.0, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); }
+  var aboutBack = 1.0, aboutBurstMs = 700;
+  function easeOutBack(x) { return 1 + (aboutBack + 1) * Math.pow(x - 1, 3) + aboutBack * Math.pow(x - 1, 2); }
   function smooth(x) { return x * x * (3 - 2 * x); }
 
   // ---------- 日期 ----------
@@ -133,14 +134,76 @@
       '</div></div>';
     itemsEl.appendChild(mw);
   }
-  // 详细介绍：从数据生成，每段一个小标题和几条
-  [].forEach.call(document.querySelectorAll('[data-details]'), function (box) {
-    var it = itemById(box.getAttribute('data-details'));
-    if (!it || !it.details) return;
-    box.innerHTML = it.details.map(function (sec) {
-      return '<section class="more-sec"><h3>' + esc(sec.title) + '</h3><ul>' +
+  // 详细介绍和更新记录沿用相同的标题与列表样式。
+  function renderMoreSections(sections) {
+    return sections.map(function (sec) {
+      var title = sec.title ? '<h3>' + esc(sec.title) + '</h3>' : '';
+      return '<section class="more-sec">' + title + '<ul>' +
         sec.points.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul></section>';
     }).join('');
+  }
+  [].forEach.call(document.querySelectorAll('[data-details]'), function (box) {
+    var it = itemById(box.getAttribute('data-details'));
+    if (it && it.details) box.innerHTML = renderMoreSections(it.details);
+  });
+  var updateFold = null;
+  function animateUpdateFold(event, box) {
+    var summary = event.target.closest('summary');
+    var card = box.closest('.more-card');
+    if (!summary || !card || !card.animate || reduce || event.defaultPrevented) return;
+
+    event.preventDefault();
+    var entry = summary.parentElement;
+    var before = card.getBoundingClientRect();
+    if (updateFold) updateFold.cancel();
+    entry.open = !entry.open;
+    var after = card.getBoundingClientRect();
+
+    var growth = after.height - before.height;
+    var growing = entry.open && growth > 0.5;
+    var bounce = 0, easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
+    if (growing) {
+      // 沿用关于页气泡的回弹曲线，卡片越靠近底栏，回弹越轻。
+      var trailTop = document.getElementById('trail').getBoundingClientRect().top;
+      var room = Math.min(after.top, trailTop - after.bottom);
+      bounce = Math.min(12, Math.max(0, (room - 12) * 2));
+      var peak = easeOutBack(1 - 2 * aboutBack / (3 * (aboutBack + 1))) - 1;
+      var tension = aboutBack * Math.min(1, bounce / (growth * peak));
+      easing = 'cubic-bezier(0.333333, ' + (1 + tension / 3) + ', 0.666667, 1)';
+    }
+
+    // 从当前可见高度开始。居中的卡片在一条曲线上同时向上和向下展开。
+    var height = card.style.height, maxHeight = card.style.maxHeight;
+    var ceiling = Math.max(before.height, after.height + bounce) + 'px';
+    card.style.maxHeight = ceiling;
+    card.style.height = before.height + 'px';
+    var offset = before.top - card.getBoundingClientRect().top;
+    card.style.height = height;
+    card.style.maxHeight = maxHeight;
+
+    var animation = card.animate([
+      { height: before.height + 'px', maxHeight: ceiling, transform: 'translateY(' + offset + 'px)' },
+      { height: after.height + 'px', maxHeight: ceiling, transform: 'translateY(0px)' }
+    ], { duration: growing ? aboutBurstMs : 320, easing: easing, fill: 'backwards' });
+    updateFold = animation;
+    animation.onfinish = function () {
+      if (updateFold === animation) updateFold = null;
+      needMeasure = true;
+    };
+  }
+  [].forEach.call(document.querySelectorAll('[data-updates]'), function (box) {
+    var it = itemById(box.getAttribute('data-updates'));
+    if (!it || !it.updates) return;
+    box.innerHTML = it.updates.map(function (release, index) {
+      var tag = esc(release.tag);
+      return '<details class="update-entry" name="' + esc(it.id) + '-updates"' + (index === 0 ? ' open' : '') + '>' +
+        '<summary>' + tag + '</summary><div class="update-notes">' +
+        renderMoreSections(release.sections) +
+        '<a href="' + esc(release.url) + '" target="_blank" rel="noopener" aria-label="查看 ' + tag + ' 的 GitHub 发布说明">GitHub 发布页</a>' +
+        '</div></details>';
+    }).join('');
+    box.addEventListener('toggle', function () { needMeasure = true; }, true);
+    box.addEventListener('click', function (event) { animateUpdateFold(event, box); });
   });
 
   // ---------- 层级：位置全在脚本手里 ----------
@@ -567,7 +630,12 @@
   [].forEach.call(document.querySelectorAll('img[data-pet]'), function (im) { im.addEventListener('load', function () { needMeasure = true; }); });
   // 层内滚动、窗口变化、字体加载：重新量位置
   levelList.forEach(function (L) { L.el.addEventListener('scroll', function () { needMeasure = true; }, { passive: true }); });
-  window.addEventListener('resize', function () { W = stage.clientWidth || window.innerWidth; H = window.innerHeight; needMeasure = true; about.needMeasure = true; fitFade(); sheets.forEach(function (sh) { if (sh.shown) sh.fit(true); }); });
+  window.addEventListener('resize', function () {
+    if (updateFold) { updateFold.cancel(); updateFold = null; }
+    W = stage.clientWidth || window.innerWidth; H = window.innerHeight;
+    needMeasure = true; about.needMeasure = true; fitFade();
+    sheets.forEach(function (sh) { if (sh.shown) sh.fit(true); });
+  });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { needMeasure = true; about.needMeasure = true; });
 
   // ---------- 背景光点 ----------
@@ -591,6 +659,8 @@
   floats.forEach(function (f) {
     f._p = { a: [14, 7, 3], px: [rnd(10000, 16000), rnd(6000, 9000), rnd(3000, 5000)], py: [rnd(11000, 17000), rnd(6500, 9500), rnd(3200, 5200)], ph: [rnd(0, TAU), rnd(0, TAU), rnd(0, TAU)] };
     f._o = { x: 0, y: 0 };
+    f._isCard = !!f.querySelector('.glass');
+    f._xScale = f._isCard ? 0 : 1;
   });
   function floatOffset(f, t) {
     var p = f._p, x = 0, y = 0;
@@ -616,6 +686,11 @@
       var r = n.el.getBoundingClientRect(), o = n.f ? n.f._o : { x: 0, y: 0 }, s = scaleOf(n);
       var w = r.width / s, h = r.height / s;   // 首页的球可能正呼吸着（缩放），除回去
       n.base = { l: r.left - n.level.x * W - o.x - (w - r.width) / 2, t: r.top - n.level.y - o.y - (h - r.height) / 2, w: w, h: h };
+      if (n.f && n.el.classList.contains('glass')) {
+        // 卡片在窄屏上的余量有时小于 24px 的漂浮幅度，给两侧描边留出 4px。
+        var sideRoom = Math.min(n.base.l, W - n.base.l - w);
+        n.f._xScale = clamp01((sideRoom - 4) / 24);
+      }
     });
   }
   function rectNow(n) {
@@ -770,7 +845,7 @@
     var el = about.p * OPEN_T, cx = W / 2, cy = H / 2;
     aboutNodes.forEach(function (n, i) {
       var delay = n.el.dataset.burstDelay ? +n.el.dataset.burstDelay : i * 70;
-      var pi = clamp01((el - delay) / 700), e2 = reduce ? pi : easeOutBack(pi);
+      var pi = clamp01((el - delay) / aboutBurstMs), e2 = reduce ? pi : easeOutBack(pi);
       var c = center(n.base), ox = (cx - c.x) * (1 - e2), oy = (cy - c.y) * (1 - e2), sc = reduce ? 1 : 0.2 + 0.8 * e2;
       n.burst._o = { x: ox, y: oy };
       n.burst.style.transform = pi >= 1 ? '' : 'translate3d(' + ox.toFixed(2) + 'px,' + oy.toFixed(2) + 'px,0) scale(' + sc.toFixed(3) + ')';
@@ -1078,6 +1153,8 @@
     // 2. 漂浮
     floats.forEach(function (f) {
       var o = reduce ? { x: 0, y: 0 } : floatOffset(f, t), d = f._d, sc = '';
+      o.x *= f._xScale;
+      if (f._isCard && W <= 600) o.y *= 0.35;
       if (d) {   // 带弹簧的球：加上拖动 / 弹簧的位移和整体缩放，线用的也是这个 _o
         if (d.breathe && !d.hold) d.ts = reduce ? 1 : 1 + 0.0125 * Math.sin(t * TAU / 8000);   // 首页的球呼吸
         ballStep(d, dt); o.x += d.x; o.y += d.y; sc = ballTransform(d);
@@ -1089,8 +1166,8 @@
       mouse.x += (mouse.tx - mouse.x) * 0.04; mouse.y += (mouse.ty - mouse.y) * 0.04;
       bg.style.transform = 'translate3d(' + (mouse.x * -12).toFixed(2) + 'px,' + (mouse.y * -12).toFixed(2) + 'px,0)';
     }
-    // 3. 需要时量一次布局（背后被关于缩小时不量，等它回来）
-    if (needMeasure && !(about.shown && about.p > 0)) { measureAll(); needMeasure = false; }
+    // 3. 更新卡片展开时，返回箭头和连线也跟着卡片边缘。
+    if ((needMeasure || updateFold) && !(about.shown && about.p > 0)) { measureAll(); needMeasure = false; }
     // 4. 流里的线：画看得见的层，以及下一层（在屏幕右边外面，线伸向右边）
     var nxt = nextOf(current);
     linkDefs.forEach(function (d) {

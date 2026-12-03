@@ -375,8 +375,22 @@ body.about-open .trail { opacity: 0 !important; pointer-events: none !important;
   .features li { grid-template-columns: 5.5em 1fr; gap: 12px; }
 }
 
-/* 「详细介绍 ›」和「开源仓库 ↗」：紧贴在系统要求下面。「›」是往深处走一层，「↗」是去别的网站（新标签页打开） */
+/* 「详细介绍 ›」「更新记录 ›」和「开源仓库 ↗」：紧贴在系统要求下面。「›」是往深处走一层，「↗」是去别的网站（新标签页打开） */
 .more-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: -8px; }
+.more-row .cap { padding-inline: 12px; }
+@media (max-width: 600px) {
+  .more-row { gap: 8px; }
+  .more-row .cap { padding-inline: 8px; }
+}
+@media (max-width: 369px) {
+  .more-row .cap { min-height: 35px; padding-inline: 5px; font-size: 14px; }
+}
+@media (max-width: 600px) and (max-height: 600px) {
+  .detail { gap: 14px; padding-block: 20px; }
+  .detail .pet-stage { height: calc(var(--pet-h) - 28px); }
+  .detail .features li { padding-block-end: 6px; }
+  .detail .features li + li { padding-block-start: 6px; }
+}
 .ext { width: 0.72em; height: 0.72em; margin-left: 3px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------- 第四层：详细介绍。卡片最高一屏，内容在卡片里上下滚，所以连线和返回箭头一直贴着卡片。
@@ -399,6 +413,12 @@ body.about-open .trail { opacity: 0 !important; pointer-events: none !important;
   .more-card { max-height: calc(100vh - 170px); max-height: calc(100dvh - 170px); }
   .more-body { margin: 0 -22px; padding: 6px 22px 24px; }
 }
+
+.updates-body { gap: 0; }
+.update-entry + .update-entry { border-top: 1px solid var(--line); }
+.update-entry summary { padding: 12px 0; font-weight: 700; cursor: pointer; }
+.update-notes { display: grid; gap: 16px; padding: 0 0 16px; }
+.update-notes a { justify-self: start; font-size: 14px; }
 
 /* ---------- 弹窗（获取、安装教程）：一张卡片，几步在里面变形（高度过渡 + 字交叉淡入淡出）。
    打开 / 收回用 CSS 过渡（交给系统合成，Safari 里也能跑满屏幕刷新率；脚本逐帧画在 Safari 只有 60 帧）：
@@ -446,20 +466,13 @@ body.about-open .trail { opacity: 0 !important; pointer-events: none !important;
 .sheet-title { font-size: 20px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; }
 .sheet-text { font-size: 15px; line-height: 1.5; opacity: 0.86; text-wrap: pretty; }   /* pretty：最后一行不留孤零零的一两个字 */
 .sheet-note { font-size: 13px; color: var(--muted); }
-.sheet-quote { color: var(--muted); }   /* 引用系统弹窗里的原话 */
 .sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; padding-bottom: 6px; }   /* 下面留出按钮硬影子的位置 */
 .sheet-actions.one { grid-template-columns: 1fr; }
 .sheet-actions .cap { justify-content: center; padding: 12px 14px; font-size: 15px; }
 .sheet-actions .cap:hover { transform: none; }   /* 弹窗里的按钮悬停不位移 */
 .sheet-actions .cap:active { transform: scale(0.97); }
-/* 安装教程：卡片宽一点，图里的字才看得清；右上角是第几步；图是抠掉背景的系统截图（2 倍图，宽高写在 img 上，图没到也先占好位置），描边和硬影子在这里统一加 */
-.sheet-wide .sheet-panel { width: min(480px, calc(100vw - 32px)); }
-.tut-count { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
-.tut-fig { margin: 4px 0 6px; display: flex; justify-content: center; }
-.tut-fig img {   /* 宽用 img 上写的数（不写 auto，不然图没到时量不出高度，卡片会量矮），太宽就缩，高度按比例；太高就在框里等比缩（contain） */
-  display: block; max-width: 100%; height: auto; max-height: min(44vh, 340px); object-fit: contain;
-  filter: drop-shadow(1.5px 0 0 var(--ink)) drop-shadow(-1.5px 0 0 var(--ink)) drop-shadow(0 1.5px 0 var(--ink)) drop-shadow(0 -1.5px 0 var(--ink)) drop-shadow(0 4px 0 var(--ink));
-}
+.tut-list { margin: 0; padding-inline-start: 22px; }
+.tut-list li + li { margin-top: 6px; }
 body.sheet-open .trail { opacity: 0 !important; pointer-events: none !important; }
 
 /* ---------- 返回箭头：三个向左的箭头，贴着该层第一个节点的左边，位置由脚本每帧更新 ---------- */
